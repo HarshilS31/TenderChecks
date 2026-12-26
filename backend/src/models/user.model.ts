@@ -1,0 +1,50 @@
+import { Schema, model, type Document } from "mongoose"
+
+export const USER_ROLES = ["seller", "consultant"] as const
+export type UserRole = (typeof USER_ROLES)[number]
+
+export interface IUser extends Document {
+  name: string
+  email: string
+  passwordHash?: string
+  businessName?: string
+  role: UserRole
+  createdAt: Date
+  updatedAt: Date
+}
+
+const userSchema = new Schema<IUser>(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+    },
+    passwordHash: {
+      type: String,
+      select: false,
+    },
+    businessName: {
+      type: String,
+      trim: true,
+    },
+    role: {
+      type: String,
+      enum: ["USER","ADMIN"],
+      default: "seller",
+    },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+  }
+)
+
+export const UserModel = model<IUser>("User", userSchema, "users")
