@@ -1,11 +1,12 @@
 import { Schema, model, type Document } from "mongoose"
 
-export const USER_ROLES = ["seller", "consultant"] as const
+export const USER_ROLES = ["user", "admin"] as const
 export type UserRole = (typeof USER_ROLES)[number]
 
 export interface IUser extends Document {
   name: string
   email: string
+  googleId?: string
   passwordHash?: string
   businessName?: string
   role: UserRole
@@ -27,6 +28,11 @@ const userSchema = new Schema<IUser>(
       lowercase: true,
       trim: true,
     },
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
     passwordHash: {
       type: String,
       select: false,
@@ -37,8 +43,8 @@ const userSchema = new Schema<IUser>(
     },
     role: {
       type: String,
-      enum: ["USER","ADMIN"],
-      default: "seller",
+      enum: USER_ROLES,
+      default: "user",
     },
   },
   {
