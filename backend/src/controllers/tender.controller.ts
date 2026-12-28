@@ -1,4 +1,3 @@
-
 import type { Request, Response, NextFunction } from "express"
 import { createHash } from "node:crypto"
 import { createReadStream } from "node:fs"
@@ -30,16 +29,10 @@ const isValidPdf = async (filePath: string): Promise<boolean> => {
   }
 }
 
-export const uploadTenderController = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const uploadTenderController = async (req: Request,res: Response,next: NextFunction) => {
   let uploadedFilePath: string | undefined
   let tenderId: unknown
-
   try {
-    // 1. Check uploaded file
     if (!req.file) {
       return res.status(400).json({
         success: false,
@@ -59,7 +52,6 @@ export const uploadTenderController = async (
       })
     }
     const fileHash = await generateFileHash(file.path)
-
     const existingTender = await TenderModel.findOne({
       userId: req.user!.userId,
       fileHash
@@ -86,7 +78,14 @@ export const uploadTenderController = async (
     })
 
     tenderId = tender._id
+    console.log("STEP 1: Tender created", tender._id)
     const extractionResult = await extractPdfPages(file.path)
+    
+    console.log({
+      "totalPages": extractionResult.totalPages,
+      "extractedPageCount": extractionResult.pages.length,
+      "scannedPages": extractionResult.scannedPages
+    })
 
     const { totalPages, scannedPages, pages } = extractionResult
 
@@ -100,8 +99,7 @@ export const uploadTenderController = async (
         extractionMethod: page.extractionMethod
       }))
     )
-
-    // 8. Update Tender record
+    console.log("STEP 3: Pages inserted")
     tender.totalPages = totalPages
     tender.scannedPages = scannedPages
 
@@ -110,6 +108,7 @@ export const uploadTenderController = async (
       : "extracted"
 
     await tender.save()
+    console.log("STEP 4: Tender updated", tender.status)
     return res.status(201).json({
       success: true,
       message: "Tender uploaded and extracted successfully",
