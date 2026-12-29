@@ -78,15 +78,7 @@ export const uploadTenderController = async (req: Request,res: Response,next: Ne
     })
 
     tenderId = tender._id
-    console.log("STEP 1: Tender created", tender._id)
     const extractionResult = await extractPdfPages(file.path)
-    
-    console.log({
-      "totalPages": extractionResult.totalPages,
-      "extractedPageCount": extractionResult.pages.length,
-      "scannedPages": extractionResult.scannedPages
-    })
-
     const { totalPages, scannedPages, pages } = extractionResult
 
     await TenderPageModel.insertMany(
@@ -99,7 +91,6 @@ export const uploadTenderController = async (req: Request,res: Response,next: Ne
         extractionMethod: page.extractionMethod
       }))
     )
-    console.log("STEP 3: Pages inserted")
     tender.totalPages = totalPages
     tender.scannedPages = scannedPages
 
@@ -108,7 +99,6 @@ export const uploadTenderController = async (req: Request,res: Response,next: Ne
       : "extracted"
 
     await tender.save()
-    console.log("STEP 4: Tender updated", tender.status)
     return res.status(201).json({
       success: true,
       message: "Tender uploaded and extracted successfully",

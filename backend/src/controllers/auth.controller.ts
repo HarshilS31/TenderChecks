@@ -2,7 +2,8 @@ import { randomBytes, timingSafeEqual } from "node:crypto"
 import type { Request, Response } from "express"
 import { OAuth2Client } from "google-auth-library"
 import jwt from "jsonwebtoken"
-import { UserModel } from "../models/user.model.js"
+import { mongo, type Types } from "mongoose"
+import { UserModel, type IUser, type UserRole } from "../models/user.model.js"
 
 export const AUTH_COOKIE_NAME = "auth_token"
 export const OAUTH_STATE_COOKIE_NAME = "google_oauth_state"
@@ -46,6 +47,30 @@ const clearStateCookie = (res: Response) => {
     path: STATE_COOKIE_PATH,
   })
 }
+
+const issueSession = (res: Response, user: { _id: Types.ObjectId, role: UserRole }) => {
+  const appToken = jwt.sign(
+    { userId: user._id.toString(), role: user.role },
+    getJwtSecret(),
+    { expiresIn: "7d" },
+  )
+
+  res.cookie(AUTH_COOKIE_NAME, appToken, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: secureCookies(),
+    maxAge: AUTH_COOKIE_MAX_AGE,
+    path: "/",
+  })
+}
+
+const conflict = (res: Response) =>
+  res.status(409).json({
+    error: "An account with this email already exists. Please sign in using your original login method.",
+  })
+
+const isDuplicate = (error: unknown) =>
+  error instanceof mongo.MongoServerError && error.code === 11000
 
 export const googleLogin = (_req: Request, res: Response) => {
   const { client } = getGoogleClient()
@@ -124,36 +149,22 @@ export const googleCallback = async (req: Request, res: Response) => {
   let user = await UserModel.findOne({ googleId: googleUser.sub })
 
   if (!user) {
-    user = await UserModel.findOne({ email })
-    if (user) {
-      if (user.googleId && user.googleId !== googleUser.sub) {
-        return res.status(409).json({ error: "This email is linked to another Google account" })
-      }
-      user.googleId = googleUser.sub
-      await user.save()
-    } else {
+    if (await UserModel.exists({ email })) return conflict(res)
+
+    try {
       user = await UserModel.create({
         name,
         email,
         googleId: googleUser.sub,
         role: "user",
       })
+    } catch (error) {
+      if (isDuplicate(error)) return conflict(res)
+      throw error
     }
   }
 
-  const appToken = jwt.sign(
-    { userId: user._id.toString(), role: user.role },
-    getJwtSecret(),
-    { expiresIn: "7d" },
-  )
-
-  res.cookie(AUTH_COOKIE_NAME, appToken, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: secureCookies(),
-    maxAge: AUTH_COOKIE_MAX_AGE,
-    path: "/",
-  })
+  issueSession(res, user)
 
   return res.redirect(frontendUrl)
 }
@@ -181,15 +192,17 @@ export const getCurrentUser = async (req: Request, res: Response) => {
     return res.status(404).json({ error: "User not found" })
   }
 
-  return res.json({
-    user: {
-      id: user._id.toString(),
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      businessName: user.businessName,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
-    },
-  })
+  return res.json({ user: publicUser(user) })
 }
+
+const publicUser = (user: Pick<IUser, "name" | "email" | "role" | "businessName" | "createdAt" | "updatedAt"> & { _id: Types.ObjectId }) => ({
+  id: user._id.toString(),
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  businessName: user.businessName,
+  createdAt: user.createdAt,
+  updatedAt: user.updatedAt,
+})
+
+export { conflict, isDuplicate, issueSession, publicUser }
