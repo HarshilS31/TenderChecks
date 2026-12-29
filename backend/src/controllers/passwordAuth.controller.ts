@@ -12,7 +12,7 @@ const loginSchema = z.strictObject({
 
 const registerSchema = loginSchema.extend({
   name: z.string().trim().min(2).max(100),
-  password: loginSchema.shape.password.refine(value => Array.from(value).length >= 15),
+  password: loginSchema.shape.password.refine(value => Array.from(value).length >= 8),
 })
 
 const rounds = 12
@@ -25,7 +25,7 @@ export const register = async (req: Request, res: Response) => {
   const result = registerSchema.safeParse(req.body)
   if (!result.success) {
     return res.status(400).json({
-      error: "Provide a name (2-100 characters), a valid email and a password of at least 15 characters and at most 72 UTF-8 bytes",
+      error: "Provide a name (2-100 characters), a valid email and a password of at least 8 characters and at most 72 UTF-8 bytes",
     })
   }
 
@@ -49,7 +49,6 @@ export const login = async (req: Request, res: Response) => {
   const { email, password } = result.data
   try {
     const user = await UserModel.findOne({ email }).select("+passwordHash")
-    // Keep the cost of checking an unknown or Google-only account comparable.
     dummyHash ??= bcrypt.hash(randomBytes(32).toString("hex"), rounds)
     const matches = await bcrypt.compare(password, user?.passwordHash ?? await dummyHash)
     if (!user?.passwordHash || !matches) {
